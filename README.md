@@ -6,6 +6,20 @@
 >
 > DevSage retrieves the payment-service runbook, the deployment guide and a past incident with the same symptoms, answers with numbered citations (`[1]`, `[2]`), and offers to open an incident if the problem is still unresolved.
 
+## Screenshots
+
+**Assistant: a grounded answer with cited sources**
+
+![Assistant answer with cited sources](docs/screenshots/assistant.png)
+
+**Troubleshoot: similar past incidents, likely causes and a cited plan**
+
+![Troubleshooting plan](docs/screenshots/troubleshoot.png)
+
+**Knowledge base: uploaded documents and their processing status**
+
+![Knowledge base](docs/screenshots/knowledge-base.png)
+
 ## Features
 
 | Module | What it does |
@@ -125,7 +139,7 @@ In `.env`, set `JWT_SECRET` to a long random string and `DEVSAGE_ADMIN_PASSWORD`
 docker compose up --build
 ```
 
-Open **http://localhost:3000** and sign in as `admin` with your password. The sample runbooks take a minute or two to process; their status shows on the *Knowledge base* page. Swagger UI is at http://localhost:8080/swagger-ui.html.
+Open **http://localhost:3000** and sign in as `admin` with your password. The sample runbooks take a minute or two to process; their status shows on the *Knowledge base* page. Swagger UI is at http://localhost:8080/swagger-ui.html (or the `BACKEND_PORT` you set in `.env`).
 
 The backend container reaches the Ollama app on your PC through `host.docker.internal:11434`. Make sure Ollama is running (it has a tray icon).
 
@@ -178,8 +192,8 @@ Import [`docs/postman/DevSage.postman_collection.json`](docs/postman/DevSage.pos
 |---|---|
 | Chat returns *"The AI provider is unavailable"* (HTTP 503) | Ollama isn't running or isn't reachable. Run `ollama list` and check that http://localhost:11434 answers. |
 | Documents stay *failed* with an embedding error | Run `ollama pull nomic-embed-text`, then use the retry button on the document. |
-| Answers are slow | That's normal for an 8B model on CPU. A first answer can take 30 to 90 seconds. For speed, try `OLLAMA_CHAT_MODEL=llama3.2:3b`. |
-| *ports are not available* / *Only one usage of each socket address* | Another program uses that port. DevSage publishes MySQL on **3307** and pgvector on **5433** to avoid local installs. Change `MYSQL_PORT`, `PGVECTOR_PORT`, `BACKEND_PORT` or `FRONTEND_PORT` in `.env`. Find the culprit with `netstat -ano \| findstr :3307`. |
+| Answers are slow | That's normal for an 8B model on CPU. A first answer can take 30 to 150 seconds. For speed, run `ollama pull llama3.2:3b` and set `OLLAMA_CHAT_MODEL=llama3.2:3b` (about 10x faster, but it adds citations less reliably). |
+| *ports are not available* / *port is already allocated* | Another program uses that port. DevSage publishes MySQL on **3307** and pgvector on **5433** to avoid local installs. Change `MYSQL_PORT`, `PGVECTOR_PORT`, `BACKEND_PORT` or `FRONTEND_PORT` in `.env`. Find the culprit with `netstat -ano \| findstr :8080`. |
 | Build fails with `EOF` or the backend container is killed | Docker Desktop is out of memory. Give it at least 6 GB (*Settings → Resources*, or `memory=6GB` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`), and stop other stacks first with `docker compose down` in their folder. The Ollama app runs outside Docker, so it doesn't count against this limit. |
 
 ## API
