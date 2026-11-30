@@ -1,0 +1,119 @@
+spring:
+  application:
+    name: devsage
+  # MySQL: application data (users, documents, conversations, feedback, incidents, evaluations)
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3307/devsage}
+    username: ${MYSQL_USER:devsage}
+    password: ${MYSQL_PASSWORD:devsage}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  liquibase:
+    enabled: false   # both changelogs are run by beans in DataSourceConfig
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+  threads:
+    virtual:
+      enabled: true
+  http:
+    clients:
+      # A local 8B model on a laptop CPU can take a minute or more per answer.
+      connect-timeout: 10s
+      read-timeout: 5m
+  ai:
+    # Spring AI's default is 10 retries with 5x backoff (minutes of waiting). Fail fast and show the reason instead.
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
+    model:
+      # ollama (default, free and local) or openai. Selects both chat and embeddings.
+      chat: ${AI_PROVIDER:ollama}
+      embedding: ${AI_PROVIDER:ollama}
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+      decision: none
+    openai:
+      api-key: ${OPENAI_API_KEY:not-set}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+        temperature: 0.1
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+        # Must equal devsage.vector.embedding-dimensions; 768 lets OpenAI and Ollama share one schema.
+        dimensions: 768
+    ollama:
+      base-url: ${OLLAMA_URL:http://localhost:11434}
+      init:
+        # "never" lets DevSage start even when Ollama is not running yet (chat then returns a clear 503).
+        # Set OLLAMA_PULL_STRATEGY=when_missing to have DevSage download missing models at startup.
+        pull-model-strategy: ${OLLAMA_PULL_STRATEGY:never}
+      chat:
+        model: ${OLLAMA_CHAT_MODEL:llama3.1:8b}
+        temperature: 0.1
+        # Fixed context window: large enough for the retrieved sources, small enough to keep RAM use predictable.
+        num-ctx: ${OLLAMA_NUM_CTX:4096}
+      embedding:
+        model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+
+devsage:
+  # PostgreSQL + pgvector: the knowledge base
+  vector:
+    embedding-dimensions: 768
+    datasource:
+      url: ${PGVECTOR_URL:jdbc:postgresql://localhost:5433/devsage_knowledge}
+      username: ${PGVECTOR_USER:devsage}
+      password: ${PGVECTOR_PASSWORD:devsage}
+  jwt:
+    # At least 32 bytes. Override in every real deployment.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-please-0123456789}
+    ttl: ${JWT_TTL:8h}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+  storage:
+    path: ${STORAGE_PATH:./data/uploads}
+  ingestion:
+    workers: 2
+    max-attempts: 3
+    stale-after: 10m
+    retry-backoff: 30s
+    sweep-interval: 15s
+    chunk-size: 350
+    chunk-overlap: 60
+    embedding-batch-size: 32
+    max-file-bytes: 26214400
+  retrieval:
+    top-k: 6
+    candidates: 20
+    min-similarity: ${RETRIEVAL_MIN_SIMILARITY:0.45}
+    keyword-supported-similarity: ${RETRIEVAL_KEYWORD_SIMILARITY:0.30}
+    rrf-k: 60
+    history-messages: 6
+  bootstrap:
+    admin-username: ${DEVSAGE_ADMIN_USERNAME:admin}
+    admin-email: ${DEVSAGE_ADMIN_EMAIL:admin@devsage.local}
+    admin-password: ${DEVSAGE_ADMIN_PASSWORD:}
+    seed-sample-data: ${DEVSAGE_SEED_SAMPLE_DATA:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

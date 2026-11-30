@@ -1,0 +1,79 @@
+# DevSage local stack.
+#   docker compose up --build
+#     Uses Ollama installed on your machine (Windows/macOS app) via host.docker.internal:11434.
+#   docker compose --profile local-llm up --build
+#     Runs Ollama in a container instead; set OLLAMA_URL=http://ollama:11434 in .env.
+#   For OpenAI, set AI_PROVIDER=openai and OPENAI_API_KEY in .env.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: devsage
+      MYSQL_USER: ${MYSQL_USER:-devsage}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-devsage}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-devsage-root}
+    # Host port 3307 avoids clashing with a locally installed MySQL. Change MYSQL_PORT in .env if needed.
+    ports: ["${MYSQL_PORT:-3307}:3306"]
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-devsage-root}"]
+      interval: 5s
+      retries: 20
+
+  pgvector:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: devsage_knowledge
+      POSTGRES_USER: ${PGVECTOR_USER:-devsage}
+      POSTGRES_PASSWORD: ${PGVECTOR_PASSWORD:-devsage}
+    # Host port 5433 avoids clashing with a locally installed PostgreSQL.
+    ports: ["${PGVECTOR_PORT:-5433}:5432"]
+    volumes: [pgvector-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGVECTOR_USER:-devsage} -d devsage_knowledge"]
+      interval: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-llm"]
+    ports: ["${OLLAMA_PORT:-11435}:11434"]
+    volumes: [ollama-data:/root/.ollama]
+
+  backend:
+    build: ./backend
+    depends_on:
+      mysql: { condition: service_healthy }
+      pgvector: { condition: service_healthy }
+    environment:
+      MYSQL_URL: jdbc:mysql://mysql:3306/devsage
+      MYSQL_USER: ${MYSQL_USER:-devsage}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-devsage}
+      PGVECTOR_URL: jdbc:postgresql://pgvector:5432/devsage_knowledge
+      PGVECTOR_USER: ${PGVECTOR_USER:-devsage}
+      PGVECTOR_PASSWORD: ${PGVECTOR_PASSWORD:-devsage}
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-llama3.1:8b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      DEVSAGE_ADMIN_PASSWORD: ${DEVSAGE_ADMIN_PASSWORD:?Set DEVSAGE_ADMIN_PASSWORD in .env}
+      DEVSAGE_SEED_SAMPLE_DATA: ${DEVSAGE_SEED_SAMPLE_DATA:-true}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+    mem_limit: 1g     # JVM heap is capped at 75% of this; keeps the stack small on Docker Desktop
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # needed on Linux; Docker Desktop already provides it
+    ports: ["${BACKEND_PORT:-8080}:8080"]
+    volumes: [uploads:/data/uploads]
+
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["${FRONTEND_PORT:-3000}:80"]
+
+volumes:
+  mysql-data:
+  pgvector-data:
+  ollama-data:
+  uploads:

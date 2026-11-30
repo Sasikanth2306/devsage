@@ -1,0 +1,29 @@
+[
+  {
+    "title": "Payment service 503s after release 2024.11.3",
+    "service": "payment-service",
+    "severity": "SEV1",
+    "errorMessage": "HTTP 503 Service Unavailable from the load balancer for all /payments requests",
+    "symptoms": "Error rate jumped to 100% two minutes after deployment. New pods stuck at 0/1 READY.",
+    "rootCause": "The release read a new required property PAYMENT_GATEWAY_API_KEY that had not been added to the production config map, so new pods failed startup and readiness.",
+    "resolution": "Rolled back with deployctl rollback payment-service --to previous, added the key to the config map, redeployed. Added a CI check that compares required properties against the config map."
+  },
+  {
+    "title": "Checkout latency and timeouts during flash sale",
+    "service": "payment-service",
+    "severity": "SEV2",
+    "errorMessage": "SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms",
+    "symptoms": "p99 latency above 30s, intermittent 500s. Autoscaler had scaled payment-service to 32 replicas.",
+    "rootCause": "32 replicas x 10 connections exceeded the payments MySQL limit of 300 connections; new pods could not get connections.",
+    "resolution": "Capped payment-service replicas at 24 and reduced pool size to 8. Added an alert on total database connections above 80%."
+  },
+  {
+    "title": "Login failures after JWT signing key rotation",
+    "service": "auth-service",
+    "severity": "SEV2",
+    "errorMessage": "401 Unauthorized: JWT signature does not match locally computed signature",
+    "symptoms": "Users logged out across all web apps for about 15 minutes after the scheduled key rotation.",
+    "rootCause": "The rotation job removed the previous signing key from the JWKS immediately instead of keeping it for one token lifetime.",
+    "resolution": "Republished the previous key. Changed the rotation job to keep the old key in the JWKS for 30 minutes."
+  }
+]
